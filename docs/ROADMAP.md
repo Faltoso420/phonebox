@@ -123,7 +123,7 @@ people who proposed or prototyped something are credited in the [changelog](../C
   goes only to the Plex server, and the phone sends ids only.
 - **LCD image retention protection** ([#642](https://github.com/ersinkoc/phonebox/issues/642)): an option next to OLED
   burn-in protection, off by default, that mirrors the grid every 10 minutes (by the widgets' grid positions, so the
-  inside of each widget is untouched) and shifts the page up to ±4 px every 2 minutes. No per-card flip.
+  inside of each widget is untouched) and shifts the page every 2 minutes by the OLED pixel shift distance (2, 4 or 8 px, #1447). No per-card flip.
 - **The whole title on the media widget** ([#643](https://github.com/ersinkoc/phonebox/issues/643)): the title's font
   shrinks to fit (never below 11 px, then an ellipsis) instead of cutting at two lines, also on the Control Deck
   media remote. The default, with no option.
@@ -228,8 +228,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
   id, served on one allow-listed path; no CSS text from the user.
 - **Jellyfin widget** ([#1434](https://github.com/ersinkoc/phonebox/issues/1434)): now playing, continue watching and latest additions, read only while shown; the
   API key stays on the computer; https, or http to a private address; a PRIVACY.md row. Playback control later.
-- **Computer time per app** ([#1435](https://github.com/ersinkoc/phonebox/issues/1435)), Windows first: off by default, app names and minutes only (no window titles),
-  kept 30 days on the computer with Clear and an ignore list, nothing stored while off, and a PRIVACY.md section.
 - **Pet widget: reacting to the AI, and your own characters** ([#1462](https://github.com/ersinkoc/phonebox/issues/1462)): fixed activity states only (reading,
   testing, tests failed, …), from Claude Code hooks behind their own opt-in switch ([#1463](https://github.com/ersinkoc/phonebox/pull/1463)); characters from PNG
   frames in the config folder ([#1464](https://github.com/ersinkoc/phonebox/pull/1464)). Built-in AI-generated characters stay out; character packs get a
