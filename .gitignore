@@ -33,6 +33,11 @@ DerivedData/
 .claude/
 extras/**/backup/
 
+# Fork: the dev agent's settings (contains this machine's LAN tokens) and its build output
+dev-config.json
+out/
+lan-cert.pfx
+
 # OS
 Thumbs.db
 .DS_Store
