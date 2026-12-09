@@ -2,10 +2,17 @@
 // on iOS 15, and Android WebViews before Chromium 105. Those engines drop every declaration that uses the units, so
 // text and icons keep fixed sizes instead of following the widget. This copies just those declarations into a <style>
 // after each sheet, with each unit read from a custom property that the nearest query container sets from its size.
-// @container rules are not evaluated: such an engine still drops them.
+//
+// @container rules are dropped by those engines whole, so the panel's responsive tweaks (a clock hides its date in a
+// short widget, media hides its progress line…) never applied there. They are emulated the same way: each condition
+// becomes a class on the container, toggled from the same ResizeObserver, and its rules are re-emitted scoped under
+// that class (`.pb-cq-N .w-clock .date`), which keeps their cascade position because the extra class outweighs the
+// base rule's specificity.
 (function () {
   'use strict';
-  if (!window.CSS || !CSS.supports || CSS.supports('width', '1cqw') || !window.ResizeObserver) return;
+  // ?cq=force runs the emulation on an engine that has the units, so the two renderings can be compared side by side
+  const FORCE = /[?&]cq=force\b/.test(location.search);
+  if (!FORCE && (!window.CSS || !CSS.supports || CSS.supports('width', '1cqw') || !window.ResizeObserver)) return;
 
   const UNIT = /(-?\d*\.?\d+)cq(w|h|i|b|min|max)\b/g;
   const HAS_UNIT = /\dcq(w|h|i|b|min|max)\b/;
@@ -44,6 +51,7 @@
   function parse(css) {
     css = css.replace(/\/\*[\s\S]*?\*\//g, '');
     const containers = [];
+    const queries = [];
     let pos = 0;
 
     function skip() {
@@ -87,10 +95,14 @@
         if (/^@media\b/i.test(prelude)) {
           const inner = block(keepAll);
           if (inner) out += prelude + '{' + inner + '}';
+        } else if (/^@container\b/i.test(prelude)) {
+          // kept as raw rules: the caller scopes them under a class after rewriting their declarations with `rule`
+          const inner = block(keepAll);
+          if (inner) queries.push({ cond: prelude.slice('@container'.length).trim(), css: inner });
         } else if (/^@supports\b/i.test(prelude) && HAS_UNIT.test(prelude) && !/^@supports\s+not\b/i.test(prelude)) {
           out += block(true);
         } else if (prelude[0] === '@') {
-          skip(); // @container, @keyframes, @font-face, and the fallbacks in `@supports not (… 1cqh)`
+          skip(); // @keyframes, @font-face, and the fallbacks in `@supports not (… 1cqh)`
         } else {
           const end = css.indexOf('}', pos);
           out += rule(prelude, css.slice(pos, end), keepAll);
@@ -100,7 +112,46 @@
       return out;
     }
 
-    return { rules: block(false), containers };
+    return { rules: block(false), containers, queries };
+  }
+
+  // ---- @container emulation ------------------------------------------------------------------------------------
+  // Conditions the panel uses: (max|min-height|width: Npx), (max|min-aspect-ratio: N/M), joined by `and`. Anything
+  // else is left alone (its rules stay as dropped as they are today), so an unsupported query never misapplies.
+  const COND = /^\(\s*(min|max)-(width|height|aspect-ratio)\s*:\s*([\d.]+)(?:\s*\/\s*([\d.]+))?\s*(px)?\s*\)$/i;
+
+  function compileQuery(cond) {
+    const parts = cond.split(/\s+and\s+/i).map((p) => {
+      const m = COND.exec(p.trim());
+      if (!m) return null;
+      const [, dir, prop, value, ratioDen, px] = m;
+      const n = parseFloat(value);
+      if (!isFinite(n) || (px ? false : prop !== 'aspect-ratio')) return null;
+      return { dir, prop, n, d: ratioDen ? parseFloat(ratioDen) : 1 };
+    });
+    if (!parts.length || parts.some((p) => !p)) return null;
+    return (rect) => parts.every((p) => {
+      if (p.prop === 'aspect-ratio') {
+        if (!rect.height) return false;
+        const ratio = rect.width / rect.height, want = p.n / p.d;
+        return p.dir === 'min' ? ratio >= want - 0.001 : ratio <= want + 0.001;
+      }
+      const size = p.prop === 'width' ? rect.width : rect.height;
+      return p.dir === 'min' ? size >= p.n - 0.001 : size <= p.n + 0.001;
+    });
+  }
+
+  /** `.cls SEL` for every selector in `css`; a rule whose selector is the container itself stays unmatched, as in CSS. */
+  function scoped(css, cls) {
+    return css.replace(/([^{}]+)\{([^{}]*)\}/g, (m, selector, body) =>
+      splitTop(selector, ',').map((s) => s.trim()).filter(Boolean)
+        .map((s) => '.' + cls + ' ' + s).join(',') + '{' + body + '}');
+  }
+
+  function hash(text) {
+    let h = 0;
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
   }
 
   // A container's children and pseudo-elements take the units from its size, so its own declarations keep those of
@@ -149,7 +200,7 @@
     return out + css.slice(pos);
   }
 
-  function watchContainers(containers) {
+  function watchContainers(containers, queries) {
     const selector = containers.map((c) => c.selector).join(',');
     const above = (el) => el.parentElement && el.parentElement.closest(selector);
     const sizes = new Map();
@@ -165,6 +216,8 @@
           const depth = (el.getAttribute('data-pb-cq') || '0')[0];
           el.style.setProperty('--pb-cw' + depth, rect.width / 100 + 'px');
           el.style.setProperty('--pb-ch' + depth, rect.height / 100 + 'px');
+          // the emulated @container conditions: one class per query, toggled only when it changes
+          for (const q of queries) el.classList.toggle(q.cls, q.test(rect));
         });
         sizes.clear();
       });
@@ -187,6 +240,7 @@
       unobserve(el);
       el.removeAttribute('data-pb-cq');
       for (const p of ['--pb-cw0', '--pb-ch0', '--pb-cw1', '--pb-ch1']) el.style.removeProperty(p);
+      for (const q of queries) el.classList.remove(q.cls);
     };
     const each = (node, fn) => {
       if (node.nodeType !== 1) return;
@@ -216,6 +270,18 @@
     const parsed = sheets.map(parse);
     const containers = parsed.flatMap((p) => p.containers);
     if (!containers.length) return;
+
+    // one class per condition; a rule for a container that is no longer there is dropped by the class coming off
+    const byCond = new Map();
+    for (const p of parsed) for (const q of p.queries) {
+      const test = compileQuery(q.cond);
+      if (!test) continue;
+      const known = byCond.get(q.cond);
+      if (known) { known.css += q.css; continue; }
+      byCond.set(q.cond, { css: q.css, test, cls: 'pb-cq-' + hash(q.cond) });
+    }
+    const queries = [...byCond.values()];
+
     links.forEach((link, i) => {
       const text = (i === 0 ? ROOT + INSIDE : '') + parsed[i].rules;
       if (!text) return;
@@ -235,7 +301,13 @@
       link.after(style);
       if (link.sheet) dropFallbacks(link.sheet);
     });
-    watchContainers(containers);
+    if (queries.length) {
+      const emulated = document.createElement('style');
+      emulated.setAttribute('data-cq-queries', '');
+      emulated.textContent = queries.map((q) => scoped(q.css, q.cls)).join('');
+      document.head.append(emulated);
+    }
+    watchContainers(containers, queries);
   }
 
   start().catch((e) => console.warn('[cq-units] container units not filled in:', e));

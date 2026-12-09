@@ -36,10 +36,10 @@ test('settings general tab stays quiet for modern WebView and warns when outdate
   await expect(page.locator('#phoneList')).toContainText('SM-G960F has an outdated WebView');
 });
 
-test('panel shows dismissible notice only when container query units are unsupported', async ({ page, browser }) => {
-  await page.goto('/panel/');
-  await expect(page.locator('#webviewWarn')).toBeHidden();
-
+test('panel needs no notice while the container-unit shim can run', async ({ browser }) => {
+  // A WebView before Chromium 105 (a SM-P350 on Android 6 tops out at 106) has no container units but has
+  // ResizeObserver: cq-units.js emulates them, so the panel says nothing. Android 6 cannot install a newer WebView,
+  // so a notice there would only ask for the impossible.
   const ctx = await browser.newContext();
   try {
     const oldPage = await ctx.newPage();
@@ -47,6 +47,28 @@ test('panel shows dismissible notice only when container query units are unsuppo
       const orig = window.CSS && window.CSS.supports ? window.CSS.supports.bind(window.CSS) : () => false;
       window.CSS = window.CSS || {};
       window.CSS.supports = (prop, val) => (String(prop).includes('cqw') || String(val).includes('cqw')) ? false : orig(prop, val);
+    });
+
+    await oldPage.goto('/panel/?preview=1');
+    await expect(oldPage.locator('#webviewWarn')).toBeHidden();
+
+    await oldPage.goto('/panel/');
+    await expect(oldPage.locator('#webviewWarn')).toBeHidden();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('panel warns once when no shim can run, and remembers the dismissal', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  try {
+    const oldPage = await ctx.newPage();
+    await oldPage.addInitScript(() => {
+      const orig = window.CSS && window.CSS.supports ? window.CSS.supports.bind(window.CSS) : () => false;
+      window.CSS = window.CSS || {};
+      window.CSS.supports = (prop, val) => (String(prop).includes('cqw') || String(val).includes('cqw')) ? false : orig(prop, val);
+      // before Chromium 64: cq-units.js has no ResizeObserver to measure the widgets with
+      Object.defineProperty(window, 'ResizeObserver', { value: undefined, configurable: true });
     });
 
     await oldPage.goto('/panel/?preview=1');

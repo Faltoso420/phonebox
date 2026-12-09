@@ -110,15 +110,17 @@
       window.__pbTooOld = true;
       return;
     }
-    // The notice names Android System WebView and Chrome; the iOS shell's WebKit is part of the OS and can't be updated that way.
-    if (window.__phoneboxIOS) return;
+    // Container query units are emulated on engines before Chromium 105 by cq-units.js (ResizeObserver, Chromium 64+),
+    // so a WebView that runs the panel at all does not need this notice. Only when that shim cannot run does widget
+    // scaling really stay fixed — and then the notice is worth showing, once: dismissing it is remembered for good.
     if (window.CSS && typeof CSS.supports === 'function' && CSS.supports('font-size', '1cqw')) return;
-    try { if (sessionStorage.getItem('pb-wv-dismissed') === '1') return; } catch (_) {}
+    if (window.ResizeObserver) return;
+    try { if (localStorage.getItem('pb-wv-dismissed') === '1') return; } catch (_) {}
     el.hidden = false; el.style.display = 'flex';
     if (btn) btn.onclick = function (e) {
       e.stopPropagation();
       el.style.display = ''; el.hidden = true;
-      try { sessionStorage.setItem('pb-wv-dismissed', '1'); } catch (_) {}
+      try { localStorage.setItem('pb-wv-dismissed', '1'); } catch (_) {}
     };
   } catch (_) {}
 })();

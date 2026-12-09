@@ -19,7 +19,7 @@ public sealed class PhoneRegistryConcurrencyTests
 
 public static class PhoneRegistryConcurrencyFixture
 {
-    public const string Old = "com.google.android.webview/83.0.4103.106";
+    public const string Old = "com.google.android.webview/74.0.3729.169";
     public const string Modern = "com.google.android.webview/134.0.0.0";
 
     public static int Wave(string[] ids, bool old)

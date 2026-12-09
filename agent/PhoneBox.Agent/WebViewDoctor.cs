@@ -9,14 +9,13 @@ namespace PhoneBox.Agent;
 public sealed record WebViewInfo(string Package, string Version, int Major);
 
 /// <summary>
-/// Flags phones running an older Android WebView that lacks CSS container queries (<c>cqw</c>/<c>cqh</c>,
-/// Chromium 105+), which breaks widget scaling on the panel, and explains how to update it.
+/// Flags phones whose Android WebView is too old to run the panel at all (Chromium 80+: modules, <c>?.</c> and
+/// <c>??</c>), and explains how to update it. Container query units are emulated by the panel's <c>cq-units.js</c>
+/// on older engines (needs ResizeObserver, Chromium 64+), so a WebView between 64 and 104 runs and scales without a
+/// notice: this fork does not ask for an update the device cannot get (Android 6 tops out at WebView 106).
 /// </summary>
 public static class WebViewDoctor
 {
-    /// <summary>First Chromium milestone with CSS container query units used for widget scaling.</summary>
-    public const int MinMajor = 105;
-
     /// <summary>First Chromium milestone that runs the panel at all (modules, <c>?.</c> and <c>??</c>).</summary>
     public const int RunMajor = 80;
 
@@ -72,14 +71,15 @@ public static class WebViewDoctor
     public static string? Normalize(string? raw) => Parse(raw) is { } w ? $"{w.Package}/{w.Version}" : null;
 
     /// <summary>
-    /// Actionable update message when the WebView is older than Chromium 105, or null otherwise. The milestone is the
-    /// engine's from the user agent when the phone sends it; without it, only a provider whose version is the Chromium
-    /// version counts, and a vendor WebView is left alone rather than reported from its own numbering (#1255).
+    /// Actionable update message when the WebView cannot run the panel (older than Chromium 80), or null otherwise.
+    /// The milestone is the engine's from the user agent when the phone sends it; without it, only a provider whose
+    /// version is the Chromium version counts, and a vendor WebView is left alone rather than reported from its own
+    /// numbering (#1255).
     /// </summary>
     public static string? Diagnose(string? webView, string? model = null, int? engine = null)
     {
         if (Parse(webView) is not { } w) return null;
-        if ((engine ?? (VersionIsChromium(w.Package) ? w.Major : null)) is not { } major || major >= MinMajor) return null;
+        if ((engine ?? (VersionIsChromium(w.Package) ? w.Major : null)) is not { } major || major >= RunMajor) return null;
         var who = string.IsNullOrWhiteSpace(model) ? "The phone" : model.Trim();
         var how = w.Package.StartsWith("com.android.chrome", StringComparison.OrdinalIgnoreCase)
             || w.Package.StartsWith("com.chrome.", StringComparison.OrdinalIgnoreCase)
@@ -87,8 +87,7 @@ public static class WebViewDoctor
             : w.Package.StartsWith("com.google.android.webview", StringComparison.OrdinalIgnoreCase)
                 ? "Update Android System WebView from Google Play."
                 : "Install or update Android System WebView (or Google Chrome), then select it in Developer options › WebView implementation.";
-        var needs = major < RunMajor ? $"the panel needs Chromium {RunMajor}+ to run at all" : $"widget scaling needs Chromium {MinMajor}+";
-        return $"{who} has an outdated WebView ({major}, {w.Package}); {needs}. {how}";
+        return $"{who} has an outdated WebView ({major}, {w.Package}); the panel needs Chromium {RunMajor}+ to run at all. {how}";
     }
 
     /// <summary>Finds the most recently seen active phone with an outdated WebView, or null.</summary>

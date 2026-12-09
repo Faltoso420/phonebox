@@ -6,15 +6,21 @@ public class WebViewDoctorTests
     private const long Now = 1_000_000_000;
 
     [Fact]
-    public void DiagnosesGoogleWebViewBelow105()
+    public void DiagnosesGoogleWebViewThatCantRunThePanel()
     {
-        var msg = WebViewDoctor.Diagnose("com.google.android.webview/83.0.4103.106", "Pixel 3a");
+        var msg = WebViewDoctor.Diagnose("com.google.android.webview/74.0.3729.169", "Pixel 3a");
         Assert.NotNull(msg);
         Assert.Contains("Pixel 3a", msg);
-        Assert.Contains("outdated WebView (83", msg);
-        Assert.Contains("Chromium 105+", msg);
+        Assert.Contains("outdated WebView (74", msg);
+        Assert.Contains("Chromium 80+", msg);
         Assert.Contains("Update Android System WebView from Google Play", msg);
     }
+
+    [Theory]
+    [InlineData("com.google.android.webview/80.0.3987.99")]   // the first milestone that runs the panel
+    [InlineData("com.google.android.webview/95.0.4638.74")]  // a SM-P350 on Android 6: no newer WebView exists, cq-units.js scales it
+    [InlineData("com.google.android.webview/104.0.5112.97")] // before container query units, still emulated
+    public void StaysQuietBetween80And104(string webView) => Assert.Null(WebViewDoctor.Diagnose(webView, "SM-P350"));
 
     [Fact]
     public void AWebViewThatCantRunThePanelSaysSo()
@@ -24,12 +30,11 @@ public class WebViewDoctorTests
         Assert.NotNull(msg);
         Assert.Contains("the panel needs Chromium 80+ to run at all", msg);
         Assert.DoesNotContain("widget scaling", msg);
-        Assert.Contains("widget scaling needs Chromium 105+", WebViewDoctor.Diagnose("com.google.android.webview/80.0.3987.99", "SM-T800"));
     }
 
     [Theory]
     [InlineData("com.android.chrome/74.0.3729.185")]
-    [InlineData("com.chrome.beta/90.0.4430.82")]
+    [InlineData("com.chrome.beta/79.0.3945.130")]
     public void DiagnosesChromeProvidedWebViewOnOlderAndroid(string webView)
     {
         var msg = WebViewDoctor.Diagnose(webView, "SM-G960F");
@@ -40,7 +45,7 @@ public class WebViewDoctorTests
     [Fact]
     public void DiagnosesAospOrVendorWebView()
     {
-        var msg = WebViewDoctor.Diagnose("com.android.webview/91.0.4472.114", "Generic Tablet");
+        var msg = WebViewDoctor.Diagnose("com.android.webview/74.0.3729.169", "Generic Tablet");
         Assert.NotNull(msg);
         Assert.Contains("Developer options › WebView implementation", msg);
     }
@@ -86,7 +91,7 @@ public class WebViewDoctorTests
         };
         Assert.Null(WebViewDoctor.DiagnoseRecent(phones, Now));
 
-        var withActiveOld = phones.Concat([new PhoneSeen("old2", "Pixel 3a", Now - 5000, "USB", "com.google.android.webview/83.0.4103.106")]);
+        var withActiveOld = phones.Concat([new PhoneSeen("old2", "Pixel 3a", Now - 5000, "USB", "com.google.android.webview/74.0.3729.169")]);
         var msg = WebViewDoctor.DiagnoseRecent(withActiveOld, Now);
         Assert.NotNull(msg);
         Assert.Contains("Pixel 3a", msg);
@@ -122,10 +127,10 @@ public class WebViewDoctorTests
     public void TheEngineFromTheUserAgentDecides()
     {
         Assert.Null(WebViewDoctor.Diagnose("com.huawei.webview/15.0.4.326", "HUAWEI BLA-AL00", engine: 114));
-        var msg = WebViewDoctor.Diagnose("com.huawei.webview/15.0.4.326", "HUAWEI BLA-AL00", engine: 99);
+        var msg = WebViewDoctor.Diagnose("com.huawei.webview/15.0.4.326", "HUAWEI BLA-AL00", engine: 74);
         Assert.NotNull(msg);
-        Assert.Contains("outdated WebView (99, com.huawei.webview)", msg);
-        Assert.Contains("widget scaling needs Chromium 105+", msg);
+        Assert.Contains("outdated WebView (74, com.huawei.webview)", msg);
+        Assert.Contains("the panel needs Chromium 80+ to run at all", msg);
         // the engine wins over a Chromium-numbered package too
         Assert.Null(WebViewDoctor.Diagnose("com.google.android.webview/83.0.4103.106", "Pixel 3a", engine: 120));
     }
@@ -149,6 +154,6 @@ public class WebViewDoctorTests
         const string id = "wvtest02";
         Assert.Null(PhoneRegistry.Touch(id, "HUAWEI BLA-AL00", "USB", "com.huawei.webview/15.0.4.326", "114.0.5735.196"));
         Assert.Contains(PhoneRegistry.All(), p => p.Id == id && p.Engine == 114);
-        Assert.NotNull(PhoneRegistry.Touch(id, "HUAWEI BLA-AL00", "USB", "com.huawei.webview/15.0.4.326", "83.0.4103.106"));
+        Assert.NotNull(PhoneRegistry.Touch(id, "HUAWEI BLA-AL00", "USB", "com.huawei.webview/15.0.4.326", "74.0.3729.169"));
     }
 }
